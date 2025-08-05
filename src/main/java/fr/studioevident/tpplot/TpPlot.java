@@ -2,11 +2,8 @@ package fr.studioevident.tpplot;
 
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldedit.math.BlockVector2;
-import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldguard.WorldGuard;
-import com.sk89q.worldguard.protection.managers.RegionManager;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
-import com.sk89q.worldguard.protection.regions.RegionContainer;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.*;
 import org.bukkit.block.Block;
@@ -20,6 +17,9 @@ import java.util.*;
 public final class TpPlot extends JavaPlugin {
     private WorldGuard worldGuard;
     private boolean canTpInAnything = getConfig().getBoolean("player-can-tp-in-anything");
+
+    private final HashMap<String, UUID> namesToIdsCache = new HashMap<>();
+    private final HashMap<UUID, String> idsToNamesCache = new HashMap<>();
 
     @Override
     public void onEnable() {
@@ -65,8 +65,8 @@ public final class TpPlot extends JavaPlugin {
         return regions;
     }
 
-    public List<OfflinePlayer> getPlayersWithPlot(World world) {
-        List<OfflinePlayer> players = new ArrayList<>();
+    public List<String> getPlayersWithPlot(World world) {
+        List<String> playerNames = new ArrayList<>();
         Map<String, ProtectedRegion> regions = getRegionsOfWorld(world);
 
         List<UUID> uuids = new ArrayList<>();
@@ -78,23 +78,39 @@ public final class TpPlot extends JavaPlugin {
         }
 
         for (UUID uuid : uuids) {
-            players.add(Bukkit.getOfflinePlayer(uuid));
+            Player onlinePlayer = Bukkit.getPlayer(uuid);
+            if (onlinePlayer != null) {
+                idsToNamesCache.put(onlinePlayer.getUniqueId(), onlinePlayer.getName());
+                namesToIdsCache.put(onlinePlayer.getName(), onlinePlayer.getUniqueId());
+                playerNames.add(onlinePlayer.getName());
+            } else if (idsToNamesCache.containsKey(uuid)) {
+                playerNames.add(idsToNamesCache.get(uuid));
+            } else {
+                OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(uuid);
+                idsToNamesCache.put(offlinePlayer.getUniqueId(), offlinePlayer.getName());
+                namesToIdsCache.put(offlinePlayer.getName(), offlinePlayer.getUniqueId());
+                playerNames.add(offlinePlayer.getName());
+            }
         }
 
-        return players;
+        return playerNames;
     }
 
-    public List<String> getPlotsNamesOfPlayer(World world, OfflinePlayer player) {
-        if (player == null) {
-            return new ArrayList<>();
+    public List<String> getPlotsNamesOfPlayer(World world, String playerName) {
+        if (playerName == null || playerName.isEmpty()) {
+            return List.of();
         }
+        if (!namesToIdsCache.containsKey(playerName)) {
+            return List.of();
+        }
+        UUID playerId = namesToIdsCache.get(playerName);
 
         Map<String, ProtectedRegion> regions = getRegionsOfWorld(world);
 
         List<String> regionsNames = new ArrayList<>();
         for (String regionName : regions.keySet()) {
             ProtectedRegion region = regions.get(regionName);
-            if (region.getOwners().contains(player.getUniqueId())) regionsNames.add(regionName);
+            if (region.getOwners().contains(playerId)) regionsNames.add(regionName);
         }
 
         return regionsNames;
